@@ -1,0 +1,173 @@
+From 26568f324d02fcc8cce5d2c05876e7830659d2b5 Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Tue, 8 Dec 2026 06:46:45 +0000
+Subject: [PATCH] fix(vlanmgrd): prevent bridge vlan del crash and self-heal
+ missing vlan members
+
+---
+ cfgmgr/vlanmgr.cpp | 106 +++++++++++++++++++++++++++++----------------
+ cfgmgr/vlanmgr.h   |   1 +
+ 2 files changed, 70 insertions(+), 37 deletions(-)
+
+diff --git a/cfgmgr/vlanmgr.cpp b/cfgmgr/vlanmgr.cpp
+index 96ee5969..71590cc5 100644
+--- a/cfgmgr/vlanmgr.cpp
++++ b/cfgmgr/vlanmgr.cpp
+@@ -246,7 +246,7 @@ bool VlanMgr::addHostVlanMember(int vlan_id, const string &port_alias, const str
+     //               /sbin/bridge vlan add vid {{vlan_id}} dev {{port_alias}} {{tagging_mode}}"
+     ostringstream cmds, inner;
+     inner << IP_CMD " link set " << shellquote(port_alias) << " master " DOT1Q_BRIDGE_NAME " && "
+-      BRIDGE_CMD " vlan del vid " DEFAULT_VLAN_ID " dev " << shellquote(port_alias) << " && "
++      "( " BRIDGE_CMD " vlan del vid " DEFAULT_VLAN_ID " dev " << shellquote(port_alias) << " || : ) && "
+       BRIDGE_CMD " vlan add vid " + std::to_string(vlan_id) + " dev " << shellquote(port_alias) << " " + tagging_cmd;
+     cmds << BASH_CMD " -c " << shellquote(inner.str());
+ 
+@@ -257,16 +257,17 @@ bool VlanMgr::addHostVlanMember(int vlan_id, const string &port_alias, const str
+     }
+     catch (const std::runtime_error& e)
+     {
+-        // Race conidtion can happen with portchannel removal might happen
+-	// but state db is not updated yet so we can do retry instead of sending exception
+-	if (!port_alias.compare(0, strlen(LAG_PREFIX), LAG_PREFIX))
+-	{
+-            return false;
+-	}
+-        else
+-	{
+-            EXEC_WITH_ERROR_THROW(cmds.str(), res);
+-	}
++        /*
++         * The port/LAG may be removed concurrently (e.g. portchannel deletion
++         * while STATE_DB is not yet updated), or its netdev may not exist yet
++         * (e.g. ports still coming up during boot), or it may be temporarily
++         * unavailable. Treat it as "not ready" and let the caller retry later
++         * instead of aborting vlanmgrd (exit 255 would take down the whole
++         * swss container via supervisor-proc-exit-listener).
++         */
++        SWSS_LOG_WARN("Failed to add vlan member on %s: %s, delaying",
++                      port_alias.c_str(), e.what());
++        return false;
+     }
+ 
+     return true;
+@@ -276,30 +277,39 @@ bool VlanMgr::removeHostVlanMember(int vlan_id, const string &port_alias)
+ {
+     SWSS_LOG_ENTER();
+ 
+-    // The command should be generated as:
+-    // /bin/bash -c '/sbin/bridge vlan del vid {{vlan_id}} dev {{port_alias}} &&
+-    //               ( vlanShow=$(/sbin/bridge vlan show dev {{port_alias}});
+-    //               ret=$?;
+-    //               if [ $ret -eq 0 ]; then
+-    //               if (! echo "$vlanShow" | grep -q {{port_alias}})
+-    //                 || (echo "$vlanShow" | grep -q None$)
+-    //                 || (echo "$vlanShow" | grep -q {{port_alias}}$); then
+-    //               /sbin/ip link set {{port_alias}} nomaster;
+-    //               fi;
+-    //               else exit $ret; fi )'
++    /*
++     * Idempotent DEL:
++     * 1. Only run `bridge vlan del` when the VID is actually present on the
++     *    port in the kernel. CONFIG_DB/STATE_DB can drift from the kernel
++     *    (e.g. an earlier apply was interrupted, or the same DEL is replayed),
++     *    so "already gone" must be a no-op success instead of aborting vlanmgrd.
++     * 2. A failing `bridge vlan show` (e.g. port removed concurrently) must
++     *    not abort vlanmgrd either; skip the detach step in that case.
++     * 3. Keep the original behaviour: detach the port from Dot1Q Bridge when
++     *    it is no longer a member of any VLAN.
++     */
++    const string vid = std::to_string(vlan_id);
++
++    ostringstream inner;
++    inner << "vlanShow=$(" BRIDGE_CMD " vlan show dev " << shellquote(port_alias)
++          << " 2>/dev/null); "
++          << "ret=$?; "
++          << "if [ $ret -eq 0 ]; then "
++          << "if echo \"$vlanShow\" | " GREP_CMD " -qE '[[:space:]]" << vid
++          << "([[:space:]]|$)'; then "
++          << BRIDGE_CMD " vlan del vid " << vid << " dev " << shellquote(port_alias)
++          << " || :; "
++          << "fi; ";
+ 
+     // When port is not member of any VLAN, it shall be detached from Dot1Q bridge!
+-    ostringstream cmds, inner;
+-    inner << BRIDGE_CMD " vlan del vid " + std::to_string(vlan_id) + " dev " << shellquote(port_alias) << " && ( "
+-      "vlanShow=$(" BRIDGE_CMD " vlan show dev " << shellquote(port_alias) << "); "
+-      "ret=$?; "
+-      "if [ $ret -eq 0 ]; then "
+-      "if (! echo \"$vlanShow\" | " GREP_CMD " -q " << shellquote(port_alias) << ") "
+-      " || (echo \"$vlanShow\" | " GREP_CMD " -q None$) "
+-      " || (echo \"$vlanShow\" | " GREP_CMD " -q " << shellquote(port_alias) << "$); then "
+-      IP_CMD " link set " << shellquote(port_alias) << " nomaster; "
+-      "fi; "
+-      "else exit $ret; fi )";
++    inner << "if (! echo \"$vlanShow\" | " GREP_CMD " -q " << shellquote(port_alias) << ") "
++          << " || (echo \"$vlanShow\" | " GREP_CMD " -q None$) "
++          << " || (echo \"$vlanShow\" | " GREP_CMD " -q " << shellquote(port_alias) << "$); then "
++          << IP_CMD " link set " << shellquote(port_alias) << " nomaster || :; "
++          << "fi; "
++          << "fi";
++
++    ostringstream cmds;
+     cmds << BASH_CMD " -c " << shellquote(inner.str());
+ 
+     std::string res;
+@@ -542,6 +552,20 @@ bool VlanMgr::isVlanMemberStateOk(const string &vlanMemberKey)
+     return false;
+ }
+ 
++bool VlanMgr::isHostVlanMemberPresent(int vlan_id, const string &port_alias)
++{
++    SWSS_LOG_ENTER();
++
++    const string vid = std::to_string(vlan_id);
++    ostringstream cmds;
++    cmds << BRIDGE_CMD " vlan show dev " << shellquote(port_alias)
++         << " 2>/dev/null | " GREP_CMD " -qE '[[:space:]]" << vid
++         << "([[:space:]]|$)'";
++
++    std::string res;
++    return swss::exec(cmds.str(), res) == 0;
++}
++
+ /*
+  * members is grouped in format like
+  * "Ethernet1,Ethernet2,Ethernet3,Ethernet4,Ethernet5,Ethernet6,
+@@ -632,10 +656,18 @@ void VlanMgr::doVlanMemberTask(Consumer &consumer)
+         {
+              if (isVlanMemberStateOk(kfvKey(t)))
+              {
+-                SWSS_LOG_DEBUG("%s already set", kfvKey(t).c_str());
+-                m_vlanMemberReplay.erase(kfvKey(t));
+-                it = consumer.m_toSync.erase(it);
+-                continue;
++                if (isHostVlanMemberPresent(vlan_id, port_alias))
++                {
++                    SWSS_LOG_DEBUG("%s already set", kfvKey(t).c_str());
++                    m_vlanMemberReplay.erase(kfvKey(t));
++                    it = consumer.m_toSync.erase(it);
++                    continue;
++                }
++                /* STATE_DB says configured, but the kernel bridge has no such VID.
++                 * Drop the stale state so the normal add path re-programs it. */
++                SWSS_LOG_NOTICE("%s state ok but missing in kernel, re-adding",
++                                kfvKey(t).c_str());
++                m_stateVlanMemberTable.del(kfvKey(t));
+              }
+ 
+             /* Don't proceed if member port/lag is not ready yet */
+diff --git a/cfgmgr/vlanmgr.h b/cfgmgr/vlanmgr.h
+index 7fce59ce..226de7a5 100644
+--- a/cfgmgr/vlanmgr.h
++++ b/cfgmgr/vlanmgr.h
+@@ -46,6 +46,7 @@ private:
+     bool isVlanStateOk(const std::string &alias);
+     bool isVlanMacOk();
+     bool isVlanMemberStateOk(const std::string &vlanMemberKey);
++    bool isHostVlanMemberPresent(int vlan_id, const std::string &port_alias);
+     void doVlanPacPortTask(Consumer &consumer);
+     void doVlanPacFdbTask(Consumer &consumer);
+     void doVlanPacVlanMemberTask(Consumer &consumer);
+-- 
+2.25.1
+

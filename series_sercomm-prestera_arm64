@@ -44,3 +44,4 @@ sc_0044_lldp_cap_guard.patch|src/sonic-mgmt-common
 sc_0045_fix_pvst_work_fail.patch|src/sonic-stp
 sc_0046_fix_mstp_struct_alignment.patch|src/sonic-stp
 sc_0047_fix_storm_control_not_set_CBS.patch|src/sonic-swss
+sc_0048_fix_vlanmgrd_bridge_vlan_del_crash.patch|src/sonic-swss
