@@ -1,0 +1,43 @@
+From 1bd9a799fee8d4f19c9a0bbd800df934453ea35b Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Tue, 8 Dec 2026 08:25:16 +0000
+Subject: [PATCH] fix(orchagent): tolerate SAI_STATUS_NOT_SUPPORTED when
+ creating router interface (VLAN 1)
+
+Some platforms (e.g. Marvell prestera/CPSS) do not support creating a router
+interface for the default VLAN (VLAN 1) and return SAI_STATUS_NOT_SUPPORTED.
+Previously orchagent threw runtime_error and aborted (SIGABRT), taking down the
+whole swss container and crash-looping with the default config that creates a
+Vlan1 SVI. Now log a warning and skip the RIF instead of aborting; other VLANs
+are not affected.
+---
+ orchagent/intfsorch.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/orchagent/intfsorch.cpp b/orchagent/intfsorch.cpp
+index a5fa104c..9e37df04 100644
+--- a/orchagent/intfsorch.cpp
++++ b/orchagent/intfsorch.cpp
+@@ -1297,6 +1297,19 @@ bool IntfsOrch::addRouterIntfs(sai_object_id_t vrf_id, Port &port, string loopba
+     {
+         SWSS_LOG_ERROR("Failed to create router interface %s, rv:%d",
+                 port.m_alias.c_str(), status);
++        if (status == SAI_STATUS_NOT_SUPPORTED)
++        {
++            /*
++             * Some platforms (e.g. Marvell prestera/CPSS) do not support
++             * creating a router interface for the default VLAN (VLAN 1).
++             * Do not abort orchagent (which would take down the whole swss
++             * container via SIGABRT); skip the RIF so the rest of the system
++             * stays up. Other VLANs are not affected.
++             */
++            SWSS_LOG_WARN("Router interface for %s is not supported by SAI, skipping",
++                          port.m_alias.c_str());
++            return false;
++        }
+         if (handleSaiCreateStatus(SAI_API_ROUTER_INTERFACE, status) != task_success)
+         {
+             throw runtime_error("Failed to create router interface.");
+-- 
+2.25.1
+
