@@ -1,0 +1,39 @@
+From 6a420e4afbee3f26f93b850dd4cff0529ee76f18 Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Fri, 11 Dec 2026 22:47:22 +0800
+Subject: [PATCH] fix(translib): guard nil ordered-table spec for unregistered
+ sonic modules
+
+---
+ translib/transformer/xlate.go | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/translib/transformer/xlate.go b/translib/transformer/xlate.go
+index 5933396..4198819 100644
+--- a/translib/transformer/xlate.go
++++ b/translib/transformer/xlate.go
+@@ -665,6 +665,10 @@ func GetOrdTblList(xfmrTbl string, uriModuleNm string) []string {
+ 
+ 	for _, sonicMdlNm := range sncMdlList {
+ 		sonicMdlTblInfo := xDbSpecTblSeqnMap[sonicMdlNm]
++		if sonicMdlTblInfo == nil {
++			xfmrLogDebug("No ordered-table spec for sonic module %v; skipping", sonicMdlNm)
++			continue
++		}
+ 		for _, ordTblNm := range sonicMdlTblInfo.OrdTbl {
+ 			if xfmrTbl == ordTblNm {
+ 				xfmrLogInfo("Found sonic module(%v) whose ordered table list contains table %v", sonicMdlNm, xfmrTbl)
+@@ -712,6 +716,10 @@ func GetTablesToWatch(xfmrTblList []string, uriModuleNm string) []string {
+ 		//can be optimized if there is a way to know all sonic modules, a given OC-Yang spans over
+ 		for _, sonicMdlNm := range sncMdlList {
+ 			sonicMdlTblInfo := xDbSpecTblSeqnMap[sonicMdlNm]
++			if sonicMdlTblInfo == nil {
++				xfmrLogDebug("No ordered-table spec for sonic module %v; skipping", sonicMdlNm)
++				continue
++			}
+ 			for _, ordTblNm := range sonicMdlTblInfo.OrdTbl {
+ 				if xfmrTbl == ordTblNm {
+ 					xfmrLogInfo("Found sonic module(%v) whose ordered table list contains table %v", sonicMdlNm, xfmrTbl)
+-- 
+2.25.1
+

@@ -46,3 +46,4 @@ sc_0046_fix_mstp_struct_alignment.patch|src/sonic-stp
 sc_0047_fix_storm_control_not_set_CBS.patch|src/sonic-swss
 sc_0048_fix_vlanmgrd_bridge_vlan_del_crash.patch|src/sonic-swss
 sc_0049_fix_orchagent_vlan1_rif_crash.patch|src/sonic-swss
+sc_0050_fix_translib_nil_ordered_table_crash.patch|src/sonic-mgmt-common
