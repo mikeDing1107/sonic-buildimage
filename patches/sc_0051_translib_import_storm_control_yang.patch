@@ -1,0 +1,32 @@
+From 9175034eb76a6cc06d71010c94ee6e8cef8630fb Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Mon, 14 Dec 2026 17:23:09 +0800
+Subject: [PATCH] fix(translib): import sonic-storm-control yang for generic
+ config path (sc_0051)
+
+storm control CLI writes PORT_STORM_CONTROL to CONFIG_DB but the
+sonic-storm-control.yang module was never part of the translib build
+schema (SONICYANG_IMPORTS closure), so gNMI Set via the generic
+CommonApp path fails with "Node sonic-storm-control not found in the
+given gnmi path". Add the module to the translib import list so
+ocbinds include PORT_STORM_CONTROL and ucentral/AC can configure
+storm control remotely.
+---
+ models/yang/sonic/import.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/models/yang/sonic/import.mk b/models/yang/sonic/import.mk
+index 20410c0..189007b 100644
+--- a/models/yang/sonic/import.mk
++++ b/models/yang/sonic/import.mk
+@@ -5,6 +5,7 @@
+ # or glob patterns of basenames (like sonic-telemetry*.yang) can be specified.
+ # Other sonic yangs referred by these will also be copied.
+ #
++SONICYANG_IMPORTS += sonic-storm-control.yang
+ SONICYANG_IMPORTS += sonic-sflow.yang
+ SONICYANG_IMPORTS += sonic-interface.yang
+ SONICYANG_IMPORTS += sonic-port.yang
+-- 
+2.25.1
+
