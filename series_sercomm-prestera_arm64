@@ -48,3 +48,5 @@ sc_0048_fix_vlanmgrd_bridge_vlan_del_crash.patch|src/sonic-swss
 sc_0049_fix_orchagent_vlan1_rif_crash.patch|src/sonic-swss
 sc_0050_fix_translib_nil_ordered_table_crash.patch|src/sonic-mgmt-common
 sc_0051_translib_import_storm_control_yang.patch|src/sonic-mgmt-common
+sc_0052_translib_import_mirror_session_yang.patch|src/sonic-mgmt-common
+sc_0053_yang_drop_mirror_gre_type_default.patch|src/sonic-yang-models

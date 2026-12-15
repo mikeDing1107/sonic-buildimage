@@ -1,0 +1,30 @@
+From 8a690eacb9e0b407263c97d61c6bd64b4e7a595d Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Tue, 15 Dec 2026 14:21:57 +0800
+Subject: [PATCH] fix(yang): drop gre_type default in sonic-mirror-session
+ (sc_0053)
+
+gre_type has when "current()/../type = \"ERSPAN\"" plus a default
+0x88be. translib fills the default into every MIRROR_SESSION entry
+during translation, so SPAN sessions get gre_type set and fail CVL
+validation (When expression validation failed). Remove the default; the
+value is meaningless for SPAN and ERSPAN users set it explicitly.
+---
+ src/sonic-yang-models/yang-models/sonic-mirror-session.yang | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/src/sonic-yang-models/yang-models/sonic-mirror-session.yang b/src/sonic-yang-models/yang-models/sonic-mirror-session.yang
+index 8fc858879..cb18a7c11 100644
+--- a/src/sonic-yang-models/yang-models/sonic-mirror-session.yang
++++ b/src/sonic-yang-models/yang-models/sonic-mirror-session.yang
+@@ -111,7 +111,6 @@ module sonic-mirror-session {
+                             error-app-tag gre-type-invalid;
+                         }
+                     }
+-                    default 0x88be;
+                     description
+                         "ERSPAN outer header GRE type.";
+                 }
+-- 
+2.25.1
+

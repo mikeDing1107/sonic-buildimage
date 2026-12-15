@@ -1,0 +1,31 @@
+From 9a55f78cfc536f5e5dea807f29407e4ec82bfe09 Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Tue, 15 Dec 2026 14:20:56 +0800
+Subject: [PATCH] fix(translib): import sonic-mirror-session yang for generic
+ config path (sc_0052)
+
+port mirror gNMI via the translib generic path was a silent no-op:
+sonic-mirror-session.yang was only pulled in as a transitive dependency
+(build/yang/sonic/common), so the generated models_list excluded it and
+the translib transformer never built a spec for MIRROR_SESSION. Promote
+it to a first-class import so ocbinds/models_list include it, matching
+the sc_0051 storm-control fix.
+---
+ models/yang/sonic/import.mk | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/models/yang/sonic/import.mk b/models/yang/sonic/import.mk
+index 189007b..8d79b23 100644
+--- a/models/yang/sonic/import.mk
++++ b/models/yang/sonic/import.mk
+@@ -6,6 +6,7 @@
+ # Other sonic yangs referred by these will also be copied.
+ #
+ SONICYANG_IMPORTS += sonic-storm-control.yang
++SONICYANG_IMPORTS += sonic-mirror-session.yang
+ SONICYANG_IMPORTS += sonic-sflow.yang
+ SONICYANG_IMPORTS += sonic-interface.yang
+ SONICYANG_IMPORTS += sonic-port.yang
+-- 
+2.25.1
+
