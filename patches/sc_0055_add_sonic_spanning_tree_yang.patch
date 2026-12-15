@@ -1,0 +1,305 @@
+From 0e3a101ae5e480c0ab7347e087937e858379ad31 Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Wed, 16 Dec 2026 15:53:53 +0800
+Subject: [PATCH] fix(yang): add sonic-spanning-tree module for translib
+ generic path (sc_0055)
+
+---
+ src/sonic-yang-models/setup.py                |   1 +
+ .../tests/files/sample_config_db.json         |  10 +
+ .../yang-models/sonic-spanning-tree.yang      | 250 ++++++++++++++++++
+ 3 files changed, 261 insertions(+)
+ create mode 100644 src/sonic-yang-models/yang-models/sonic-spanning-tree.yang
+
+diff --git a/src/sonic-yang-models/setup.py b/src/sonic-yang-models/setup.py
+index e26c1f109..3fc49e5bb 100644
+--- a/src/sonic-yang-models/setup.py
++++ b/src/sonic-yang-models/setup.py
+@@ -93,6 +93,7 @@ yang_files = [
+     'sonic-route-map.yang',
+     'sonic-routing-policy-sets.yang',
+     'sonic-sflow.yang',
++    'sonic-spanning-tree.yang',
+     'sonic-snmp.yang',
+     'sonic-suppress-asic-sdk-health-event.yang',
+     'sonic-syslog.yang',
+diff --git a/src/sonic-yang-models/tests/files/sample_config_db.json b/src/sonic-yang-models/tests/files/sample_config_db.json
+index 721a0fa7b..4b4497d52 100644
+--- a/src/sonic-yang-models/tests/files/sample_config_db.json
++++ b/src/sonic-yang-models/tests/files/sample_config_db.json
+@@ -5,6 +5,16 @@
+                     "vni" : "100"
+                 }
+         },
++        "STP": {
++            "GLOBAL": {
++                "mode": "pvst",
++                "rootguard_timeout": "30",
++                "forward_delay": "15",
++                "hello_time": "2",
++                "max_age": "20",
++                "priority": "32768"
++            }
++        },
+         "SUBNET_DECAP": {
+             "AZURE": {
+                 "status": "enable",
+diff --git a/src/sonic-yang-models/yang-models/sonic-spanning-tree.yang b/src/sonic-yang-models/yang-models/sonic-spanning-tree.yang
+new file mode 100644
+index 000000000..9766335f7
+--- /dev/null
++++ b/src/sonic-yang-models/yang-models/sonic-spanning-tree.yang
+@@ -0,0 +1,250 @@
++module sonic-spanning-tree {
++    namespace "http://github.com/Azure/sonic-spanning-tree";
++    prefix sstp;
++    yang-version 1.1;
++
++    import sonic-port {
++        prefix prt;
++    }
++
++    import sonic-vlan {
++        prefix svlan;
++    }
++
++	import sonic-extension {
++		prefix sonic-ext;
++	}
++
++    organization
++        "SONiC";
++
++    contact
++        "SONiC";
++
++
++    description
++        "SONIC Spanning-tree";
++
++    revision 2019-09-21 {
++        description
++            "Initial revision.";
++    }
++
++    grouping vlanModeAttr {
++        leaf forward_delay {
++            type uint8 {
++                range "4..30" {
++                    error-message "Invalid Forwarding Delay value.";
++                }
++            }
++            units seconds;
++            default 15;
++        }
++
++        leaf hello_time {
++            type uint8 {
++                range "1..10" {
++                    error-message "Invalid Hello Time value.";
++                }
++            }
++            units seconds;
++            default 2;
++        }
++
++        leaf max_age {
++            type uint8 {
++                range "6..40" {
++                    error-message "Invalid Maximum Age Time value.";
++                }
++            }
++            units seconds;
++            default 20;
++        }
++
++        leaf priority {
++            type uint16 {
++                range "0..61440" {
++                    error-message "Invalid Bridge Priority value.";
++                }
++            }
++            default 32768;
++        }
++    }
++
++    grouping interfaceAttr {
++        leaf path_cost {
++            type uint64 {
++                range "1..200000000" {
++                    error-message "Invalid Port Path Cost value.";
++                }
++            }
++            default 200;
++        }
++
++        leaf priority {
++            type uint8 {
++                range "0..240" {
++                    error-message "Invalid Port Priority value.";
++                }
++            }
++            default 128;
++        }
++    }
++
++    container sonic-spanning-tree {
++
++        container STP {
++            list STP_LIST {
++                max-elements 1;
++                key "keyleaf";
++
++                leaf keyleaf {
++                    type enumeration {
++                        enum GLOBAL;
++                    }
++                }
++
++                leaf mode {
++                    type enumeration {
++                        enum pvst;
++                        enum rpvst;
++                        enum mstp;
++                        enum rstp;
++                    }
++                }
++
++                leaf rootguard_timeout {
++                    type uint16 {
++                        range "5..600" {
++                            error-message "Invalid Root-guard Timeout value.";
++                        }
++                    }
++                    units seconds;
++                    default 30;
++                }
++
++                leaf bpdu_filter {
++                    type boolean;
++                }
++
++                uses vlanModeAttr;
++            }
++        }
++
++        container STP_VLAN {
++            list STP_VLAN_LIST {
++                key "name";
++
++                leaf name {
++                    type leafref {
++                        path "/svlan:sonic-vlan/svlan:VLAN/svlan:VLAN_LIST/svlan:name";
++                    }
++                }
++
++                leaf vlanid {
++                    type uint16 {
++                        range "1..4095" {
++                            error-message "Vlan ID out of range";
++                            error-app-tag vlanid-invalid;
++                        }
++                    }
++                }
++
++                leaf enabled {
++                    type boolean;
++                }
++
++                uses vlanModeAttr;
++            }
++        }
++
++        container STP_VLAN_PORT {
++            list STP_VLAN_PORT_LIST {
++                key "vlan-name ifname";
++
++                leaf vlan-name {
++                    type leafref {
++                        path "../../../STP_VLAN/STP_VLAN_LIST/name";
++                    }
++                }
++
++                leaf ifname {
++                    type leafref {
++                        path "../../../STP_PORT/STP_PORT_LIST/ifname";
++                    }
++                }
++
++                uses interfaceAttr;
++            }
++        }
++
++        container STP_PORT {
++            list STP_PORT_LIST {
++                key "ifname";
++
++                leaf ifname {
++                    type union {
++			type string { //Any other type    
++				pattern "StpIntf[0-9]+";
++			}
++                        type leafref {
++                            path "/prt:sonic-port/prt:PORT/prt:PORT_LIST/prt:name";
++                        }
++                        /*type leafref {
++                            path "/spc:sonic-portchannel/spc:PORTCHANNEL/spc:PORTCHANNEL_LIST/spc:name";
++                        }*/
++                    }
++                }
++
++                leaf enabled {
++                    type boolean;
++                }
++
++                leaf root_guard {
++                    type boolean;
++                }
++
++                leaf bpdu_guard {
++                    type boolean;
++                }
++
++                leaf bpdu_filter {
++                    type enumeration {
++                        enum enable;
++                        enum disable;
++                        enum global;
++                    }
++                }
++
++                leaf bpdu_guard_do_disable {
++                    type boolean;
++                }
++
++                leaf uplink_fast {
++                    type boolean;
++                }
++
++                leaf portfast {
++                    type boolean;
++                }
++
++                uses interfaceAttr;
++
++                // For RPVST+
++                leaf edge_port {
++                    when "../../../STP/STP_LIST[keyleaf='GLOBAL']/mode = 'rpvst'";
++                    type boolean;
++                }
++
++                leaf link_type {
++                    when "../../../STP/STP_LIST[keyleaf='GLOBAL']/mode = 'rpvst'";
++                    type enumeration {
++                        enum auto;
++                        enum shared;
++                        enum point-to-point;
++                    }
++                }
++            }
++        }
++    }
++}
+-- 
+2.25.1
+
