@@ -1,6 +1,6 @@
-From 590f8fe29b69e7e518c6ef2dc413a31f66e95db5 Mon Sep 17 00:00:00 2001
+From 4feb81844a16be94ee453685b1070aad9a3612b5 Mon Sep 17 00:00:00 2001
 From: mike_ding <mike_ding@sercomm.com>
-Date: Tue, 15 Dec 2026 17:09:38 +0800
+Date: Fri, 18 Dec 2026 22:35:52 +0800
 Subject: [PATCH] fix(translib): import sonic-spanning-tree yang for generic
  config path (sc_0054)
 
@@ -9,13 +9,13 @@ Subject: [PATCH] fix(translib): import sonic-spanning-tree yang for generic
  1 file changed, 1 insertion(+)
 
 diff --git a/models/yang/sonic/import.mk b/models/yang/sonic/import.mk
-index 20410c0..9e00036 100644
+index 8d79b23..e006fc6 100644
 --- a/models/yang/sonic/import.mk
 +++ b/models/yang/sonic/import.mk
-@@ -5,6 +5,7 @@
- # or glob patterns of basenames (like sonic-telemetry*.yang) can be specified.
- # Other sonic yangs referred by these will also be copied.
+@@ -7,6 +7,7 @@
  #
+ SONICYANG_IMPORTS += sonic-storm-control.yang
+ SONICYANG_IMPORTS += sonic-mirror-session.yang
 +SONICYANG_IMPORTS += sonic-spanning-tree.yang
  SONICYANG_IMPORTS += sonic-sflow.yang
  SONICYANG_IMPORTS += sonic-interface.yang
