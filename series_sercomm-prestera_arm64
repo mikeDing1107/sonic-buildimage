@@ -52,3 +52,4 @@ sc_0052_translib_import_mirror_session_yang.patch|src/sonic-mgmt-common
 sc_0053_yang_drop_mirror_gre_type_default.patch|src/sonic-yang-models
 sc_0054_translib_import_spanning_tree_yang.patch|src/sonic-mgmt-common
 sc_0055_add_sonic_spanning_tree_yang.patch|src/sonic-yang-models
+sc_0056_fix_pysairedis_disabled_optimization.patch|src/sonic-sairedis

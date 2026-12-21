@@ -1,0 +1,26 @@
+From 017c30fa8529b0961e6855c21a7c870f6f8ce077 Mon Sep 17 00:00:00 2001
+From: mike_ding <mike_ding@sercomm.com>
+Date: Sun, 20 Dec 2026 10:31:35 +0000
+Subject: [PATCH] fix(build): ignore disabled-optimization warnings for
+ pysairedis SWIG wrap (sc_0056)
+
+---
+ pyext/py3/Makefile.am | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/pyext/py3/Makefile.am b/pyext/py3/Makefile.am
+index e3b93649..2dde8817 100644
+--- a/pyext/py3/Makefile.am
++++ b/pyext/py3/Makefile.am
+@@ -10,7 +10,7 @@ BUILT_SOURCES = pysairedis_wrap.cpp
+ 
+ _pysairedis_la_SOURCES = pysairedis_wrap.cpp $(SOURCES)
+ _pysairedis_la_CXXFLAGS = $(PYTHON3_CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS_COMMON) \
+-						  -Wno-cast-qual -Wno-shadow -Wno-redundant-decls -Wno-conversion $(NO_CAST_FUNCTION_TYPE)
++						  -Wno-cast-qual -Wno-shadow -Wno-redundant-decls -Wno-conversion -Wno-error=disabled-optimization $(NO_CAST_FUNCTION_TYPE)
+ 
+ _pysairedis_la_LDFLAGS = -module \
+ 		-lhiredis -lswsscommon -lpthread \
+-- 
+2.25.1
+
